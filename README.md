@@ -142,7 +142,9 @@ See the [usage guide](docs/USAGE.md) for all options, offline use and the paper'
 
 ## Training and reproduction
 
-For most applications, start with the released model, which performs well on historical footage and other challenging material. For domain-specific adaptation or research, use the [research implementation](https://github.com/linty5/PERSIST/tree/research). We will further improve training support.
+See [Training PERSIST](docs/TRAINING.md) for the PyTorch training workflow. The
+[research branch](https://github.com/linty5/PERSIST/tree/research) contains the
+original training and evaluation code for reproducing the paper.
 
 ## Citation
 
