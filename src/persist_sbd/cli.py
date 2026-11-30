@@ -151,7 +151,7 @@ def _load(a):
         except Exception:
             pass
     return load(a.model, a.variant, a.device, revision=a.revision, cache_dir=a.cache_dir,
-                local_files_only=a.local_files_only)
+                local_files_only=a.local_files_only, ensemble=a.ensemble)
 
 
 def _parser():
@@ -169,7 +169,9 @@ def _parser():
                     help="also write per-frame scores, gates and times to the JSON (needed to re-threshold later)")
     ap.add_argument("--model", default=DEFAULT_REPO,
                     help="model repository or local folder (default: fetch the official checkpoint automatically)")
-    ap.add_argument("--variant", default=None, help="optional checkpoint subfolder (default: root model)")
+    models = ap.add_mutually_exclusive_group()
+    models.add_argument("--variant", default=None, help="optional checkpoint subfolder (default: root model)")
+    models.add_argument("--ensemble", action="store_true", help="average predictions from seeds 11, 1 and 21")
     ap.add_argument("--device", default=None, help="cuda, cpu or mps (default: CUDA when available, otherwise CPU)")
     ap.add_argument("--revision", default=None,
                     help=f"Hugging Face revision (default: {DEFAULT_REVISION} for {DEFAULT_REPO}, "
@@ -288,6 +290,7 @@ def _run(ap, a) -> int:
     if a.download:
         src = detector.source
         print(f"model ready: {src.get('model')}" + (f" @ {src['revision']}" if src.get("revision") else "")
+              + (" (seeds 11, 1, 21)" if src.get("mode") == "ensemble" else "")
               + (f" (sha256 {src['sha256']})" if src.get("sha256") else ""), flush=True)
     if a.selftest:
         from . import selftest

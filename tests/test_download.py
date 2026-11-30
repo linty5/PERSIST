@@ -61,6 +61,28 @@ class ReleaseDownloadTests(unittest.TestCase):
             self.assertEqual(Path(path).read_bytes(), self.payloads[Path(path).name])
         self.assert_no_partial_files()
 
+    def test_downloads_one_checkpoint_at_a_time(self):
+        content = {"config.json": b"seed 1", "model.safetensors": b"seed 1 weights"}
+        for name, data in content.items():
+            self.payloads[f"seed1-{name}"] = data
+        manifest = dict(_download.DOWNLOAD_FILES)
+        for name, data in content.items():
+            manifest[f"seed1/{name}"] = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        with patch.object(_download, "DOWNLOAD_FILES", manifest), \
+                patch.object(_download, "urlopen", side_effect=self.response) as download:
+            _download.release_files(self.root)
+            self.assertEqual(download.call_count, 2)
+            self.assertFalse((self.cache / "seed1").exists())
+            download.reset_mock()
+            files = _download.release_files(self.root, variant="seed1")
+            self.assertEqual(download.call_count, 2)
+            for path in files:
+                self.assertEqual(Path(path).read_bytes(), content[Path(path).name])
+            download.reset_mock()
+            self.assertEqual(_download.release_files(self.root, variant="seed1"), files)
+            _download.release_files(self.root)
+            download.assert_not_called()
+
     def test_bad_hash_is_rejected_without_publishing_the_file(self):
         original_response = self.response
 
@@ -204,9 +226,10 @@ class ReleaseRoutingTests(unittest.TestCase):
                 patch.object(_download, "release_files", return_value=self.files) as github:
             loaded = api.load(device="cpu", cache_dir="cache")
         hub.assert_called_once()
-        github.assert_called_once_with("cache", local_files_only=False)
+        github.assert_called_once_with("cache", local_files_only=False, variant="")
         self.assertEqual(loaded.source["provider"], "github-release")
-        self.assertEqual(loaded.source["model"], "https://github.com/linty5/PERSIST/releases/tag/v1.1.0")
+        self.assertEqual(loaded.source["model"],
+                         f"https://github.com/linty5/PERSIST/releases/tag/{_download.DEFAULT_RELEASE}")
         self.assertEqual(loaded.source["revision"], _download.DEFAULT_RELEASE)
         self.assertEqual(loaded.source["sha256"], hashlib.sha256(self.weights.read_bytes()).hexdigest())
 
@@ -229,7 +252,7 @@ class ReleaseRoutingTests(unittest.TestCase):
                     patch.object(api, "_files", side_effect=RuntimeError("not cached")), \
                     patch.object(_download, "release_files", return_value=self.files) as github:
                 api.load(device="cpu", cache_dir="cache", local_files_only=local)
-            github.assert_called_once_with("cache", local_files_only=True)
+            github.assert_called_once_with("cache", local_files_only=True, variant="")
 
     def test_offline_environment_is_applied_to_both_sources_after_hub_import(self):
         with patch.dict(os.environ, {"HF_HUB_OFFLINE": "1"}), \

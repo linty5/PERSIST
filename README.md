@@ -48,7 +48,7 @@
 Install PERSIST and run it on a video (Python 3.10+):
 
 ```bash
-pip install git+https://github.com/linty5/PERSIST.git@v1.1.0
+pip install git+https://github.com/linty5/PERSIST.git@v1.2.0
 persist_sbd video.mp4
 ```
 
@@ -107,19 +107,18 @@ Published F1 at a shared threshold of 0.5.
 
 Best per column in bold. [Full protocols and oracle results ↗](https://arxiv.org/abs/2608.29287)
 
-These are the paper's reported configurations, including its PERSIST ensemble;
-the lightweight download contains one seed11 checkpoint.
+These are the configurations reported in the paper.
 
 ## Model and downloads
 
 | Model | Parameters | Weight size | Download |
 |---|---:|---:|---|
-| **PERSIST v1.1.0** · seed11 | 13.2M | 53 MB | [Hugging Face](https://huggingface.co/linty5/PERSIST) · [Model ZIP](https://github.com/linty5/PERSIST/releases/download/v1.1.0/persist-model-v1.1.0.zip) |
+| **PERSIST v1.2.0** · seed 11 (default) | 13.2M | 53 MB | [Hugging Face](https://huggingface.co/linty5/PERSIST/tree/v1.2.0) · [GitHub Release](https://github.com/linty5/PERSIST/releases/tag/v1.2.0) |
+| **PERSIST v1.2.0** · three-seed ensemble | 3 × 13.2M | 158 MB | [Hugging Face](https://huggingface.co/linty5/PERSIST/tree/v1.2.0) · [GitHub Release](https://github.com/linty5/PERSIST/releases/tag/v1.2.0) |
 
-The model is downloaded automatically. For manual or offline setup, extract the ZIP
-and pass its directory with `--model` or `persist_sbd.load(...)`.
-The [v1.1.0 release](https://github.com/linty5/PERSIST/releases/tag/v1.1.0)
-also provides a code-only wheel, source packages and checksums.
+The checkpoint is downloaded automatically. Use `--ensemble` or
+`persist_sbd.load(ensemble=True)` to average per-frame probabilities from
+seeds 11, 1 and 21. See [Local models and offline use](docs/USAGE.md#local-models-and-offline-use).
 
 ## Usage
 

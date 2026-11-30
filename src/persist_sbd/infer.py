@@ -21,6 +21,23 @@ MERGE_GAP_FRAMES = 1
 MIN_EDGE_SHOT_FRAMES = 6
 
 
+class Ensemble(torch.nn.Module):
+    """Average the frame probabilities and persistence gates of several models."""
+
+    def __init__(self, models: Iterable[torch.nn.Module]) -> None:
+        super().__init__()
+        self.models = torch.nn.ModuleList(models)
+
+    def forward(self, clips: torch.Tensor) -> Dict[str, torch.Tensor]:
+        names = ["probs", *GATES.values()]
+        out = self.models[0](clips)
+        total = {name: out[name].float() for name in names}
+        for model in self.models[1:]:
+            out = model(clips)
+            total = {name: total[name] + out[name].float() for name in names}
+        return {name: total[name] / len(self.models) for name in names}
+
+
 def _windows(frames: Iterable[np.ndarray], clip_len: int, stride: int, keep: int,
              edges: str) -> Iterator[Tuple[int, np.ndarray, int, int]]:
     """Yield (start, RGB clip, lo, hi); retain clip positions [lo, hi) using a rolling buffer."""

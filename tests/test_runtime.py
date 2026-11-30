@@ -48,6 +48,15 @@ def result(fps=25.0, n=128):
 
 
 class InferenceTests(unittest.TestCase):
+    def test_ensemble_averages_scores_and_gates_on_the_same_frames(self):
+        models = (ConstantModel(), FrameValueModel(), ConstantModel())
+        frames = [np.zeros((8, 8, 3), dtype=np.uint8) for _ in range(64)]
+        scores, gates, covered = infer.run(infer.Ensemble(models), frames, torch.device("cpu"), edges="full")
+        self.assertTrue(covered.all())
+        np.testing.assert_allclose(scores, (0.25 + 0.0 + 0.25) / 3)
+        for values in gates.values():
+            np.testing.assert_array_equal(values, scores)
+
     def test_invalid_batch_does_not_consume_input(self):
         def frames():
             self.fail("invalid batch must fail before decoding")

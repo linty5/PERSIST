@@ -9,7 +9,7 @@ PERSIST to avoid downloading CUDA libraries:
 
 ```bash
 python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-python -m pip install "git+https://github.com/linty5/PERSIST.git@v1.1.0"
+python -m pip install "git+https://github.com/linty5/PERSIST.git@v1.2.0"
 ```
 
 The release wheel can also be installed with pip. Model files are downloaded
@@ -22,6 +22,9 @@ import persist_sbd
 model = persist_sbd.load()
 result = model.detect("video.mp4")
 ```
+
+Set `ensemble=True` in `load()` to average frame probabilities from seeds 11, 1
+and 21. The default uses seed 11.
 
 Omitting `device` selects CUDA when available, otherwise CPU. Use
 `persist_sbd.load(device="cpu")` or CLI `--device cpu`
@@ -65,6 +68,7 @@ or frame number / frame rate (`time_source`). Unknown times are `null` in JSON
 and blank in CSV. Transition `time` marks the next shot's start.
 
 JSON records model source, revision, SHA-256, decoder, device and software versions.
+For an ensemble, the model metadata lists its three checkpoints with their SHA-256 values.
 `per_frame=True` also saves scores, gates, coverage and available frame timestamps.
 CSV columns are `shot`, `first_frame`, `last_frame`, `start_time`, `end_time`,
 `frames`, `duration`; paper mode adds `scored_frames`.
@@ -74,6 +78,7 @@ Python exports overwrite by default; pass `overwrite=False` to refuse existing f
 
 ```bash
 persist_sbd video.mp4 -o results -f json,csv
+persist_sbd video.mp4 --ensemble -o results_ensemble
 persist_sbd videos/ -o results                      # every video in a folder
 persist_sbd archive/ -r -o results --skip-existing  # with subfolders; resumes an interrupted run
 persist_sbd archive/ -r -o results --per-frame      # keep the scores to re-threshold later ...
@@ -115,13 +120,14 @@ For the paper's decoder, install `decord` and select `--decoder decord`.
 ## Local models and offline use
 
 The default model is downloaded from [linty5/PERSIST](https://huggingface.co/linty5/PERSIST)
-on Hugging Face, fixed to version `v1.1.0`. Later runs reuse cached files.
+on Hugging Face, fixed to version `v1.2.0`. Later runs reuse cached files.
 The GitHub Release copy is used automatically as a fallback, with file sizes
 and SHA-256 checked before use.
 To download the model before processing videos:
 
 ```bash
 persist_sbd --download
+persist_sbd --download --ensemble
 ```
 
 A local model folder contains `config.json` and `model.safetensors`:
@@ -134,10 +140,10 @@ model = persist_sbd.load("/path/to/model", device="cpu")
 persist_sbd video.mp4 --model /path/to/model
 ```
 
-For a manual download, extract the
-[model ZIP](https://github.com/linty5/PERSIST/releases/download/v1.1.0/persist-model-v1.1.0.zip)
-and pass its folder as above. Local folders do not use the network. After the
-first automatic download, cached weights can also be loaded without networking:
+Download the files from [Hugging Face](https://huggingface.co/linty5/PERSIST/tree/v1.2.0)
+into a local folder. For the ensemble, keep the seed 11 files at the root and
+the other file pairs in `seed1/` and `seed21/`. Pass the folder with `--model`.
+After the first automatic download, cached weights can also be loaded offline:
 
 ```python
 model = persist_sbd.load(local_files_only=True)
@@ -158,13 +164,14 @@ automatic download; explicit overrides do not use the GitHub fallback.
 
 ## Research and checks
 
-For training and paper evaluation, use the
-[research implementation](https://github.com/linty5/PERSIST/tree/research).
+For PyTorch training, see [Training PERSIST](TRAINING.md). For reproducing the
+paper, use the [research branch](https://github.com/linty5/PERSIST/tree/research).
 
-From a source checkout, tests can use an extracted model without network access:
+From a source checkout, the numerical regression tests use the seed 11
+checkpoint from [v1.1.0](https://github.com/linty5/PERSIST/releases/tag/v1.1.0):
 
 ```bash
-PERSIST_SBD_TEST_MODEL=./persist-model python -m unittest discover -s tests -v
+PERSIST_SBD_TEST_MODEL=./persist-model-v1.1.0 python -m pytest -q
 ```
 
 ## Example media

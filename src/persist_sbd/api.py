@@ -28,7 +28,7 @@ from ._validation import positive_int, probability_threshold, window_settings
 
 DEFAULT_REPO = "linty5/PERSIST"
 # Pin the default model to the code release.
-DEFAULT_REVISION = "v1.1.0"
+DEFAULT_REVISION = _download.DEFAULT_RELEASE
 DEFAULT_THRESHOLD = 0.5
 RESULT_FORMAT, RESULT_FORMAT_VERSION = "persist_sbd.result", 1
 _REPO_ID = re.compile(r"^[A-Za-z0-9][\w.-]*/[\w.-]+$")
@@ -338,7 +338,7 @@ class Result:
 class Detector:
     """A loaded PERSIST model. Use persist_sbd.load() to create one."""
 
-    def __init__(self, model: PERSIST, config: Dict, device: torch.device, source: Optional[Dict] = None) -> None:
+    def __init__(self, model: torch.nn.Module, config: Dict, device: torch.device, source: Optional[Dict] = None) -> None:
         self.model = model.to(device).eval()
         self.config = config
         self.device = device
@@ -400,20 +400,8 @@ class Detector:
         return self._result(name, float(fps) if fps else float("nan"), run, threshold, edges, None, [], t0)
 
 
-def load(model: str = DEFAULT_REPO, variant: Optional[str] = None, device: Optional[str] = None,
-         revision: Optional[str] = None, cache_dir: Optional[str] = None,
-         local_files_only: bool = False) -> Detector:
-    """Load a Hub repository or local folder as a Detector.
-
-    The default uses a fixed HF revision, with a GitHub fallback only when model,
-    revision and variant are left at their defaults. local_files_only forbids networking.
-    """
+def _checkpoint(model, variant, revision, cache_dir, local_files_only, fallback):
     from safetensors.torch import load_file
-    model = os.fspath(model)
-    target = _device(device)  # validate before downloading
-    fallback = model == DEFAULT_REPO and revision is None and variant is None and not os.path.isdir(model)
-    if revision is None and model == DEFAULT_REPO and not os.path.isdir(model):
-        revision = DEFAULT_REVISION
     github = False
     try:
         cfg_path, weights_path = _files(model, variant, revision, cache_dir, local_files_only)
@@ -423,7 +411,7 @@ def load(model: str = DEFAULT_REPO, variant: Optional[str] = None, device: Optio
         from huggingface_hub import constants
         root = constants.HF_HUB_CACHE if cache_dir is None else cache_dir
         cfg_path, weights_path = _download.release_files(
-            root, local_files_only=bool(local_files_only or constants.HF_HUB_OFFLINE))
+            root, local_files_only=bool(local_files_only or constants.HF_HUB_OFFLINE), variant=variant or "")
         github = True
     try:
         with open(cfg_path) as fh:
@@ -450,4 +438,37 @@ def load(model: str = DEFAULT_REPO, variant: Optional[str] = None, device: Optio
     if github:
         source.update(model="https://github.com/" + _download.RELEASE_REPO + "/releases/tag/"
                       + _download.DEFAULT_RELEASE, revision=_download.DEFAULT_RELEASE, provider="github-release")
-    return Detector(net, config, target, source)
+    return net, config, source
+
+
+def load(model: str = DEFAULT_REPO, variant: Optional[str] = None, device: Optional[str] = None,
+         revision: Optional[str] = None, cache_dir: Optional[str] = None,
+         local_files_only: bool = False, *, ensemble: bool = False) -> Detector:
+    """Load a Hub repository or local folder as a Detector.
+
+    With ensemble=True, average the root (seed 11), seed1 and seed21 checkpoints.
+    The default repository and revision use the GitHub Release as a download fallback.
+    """
+    if ensemble and variant is not None:
+        raise ValueError("ensemble and variant cannot be used together")
+    model = os.fspath(model)
+    target = _device(device)
+    official = model == DEFAULT_REPO and not os.path.isdir(model)
+    fallback = official and revision is None and variant is None
+    if official and revision is None:
+        revision = DEFAULT_REVISION
+    net, config, source = _checkpoint(model, variant, revision, cache_dir, local_files_only, fallback)
+    if not ensemble:
+        return Detector(net, config, target, source)
+    if config.get("seed") != 11:
+        raise ValueError("the root checkpoint must be seed 11 for ensemble inference")
+    models, members = [net], [source]
+    for seed in (1, 21):
+        member, cfg, info = _checkpoint(model, f"seed{seed}", revision, cache_dir, local_files_only, fallback)
+        if cfg.get("seed") != seed or any(cfg.get(k) != config.get(k) for k in ("preprocess", "threshold")):
+            raise ValueError(f"seed{seed} has an incompatible ensemble configuration")
+        models.append(member)
+        members.append(info)
+    source = {k: source[k] for k in ("model", "revision")}
+    source.update(mode="ensemble", members=members)
+    return Detector(infer.Ensemble(models), config, target, source)
